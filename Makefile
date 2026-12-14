@@ -3,9 +3,9 @@ lint:
 	bash -n sbx.sh
 	shellcheck -S warning sbx.sh tests/*.sh compat/*.sh
 cores:
-	tests/fetch-cores.sh
+	bash tests/fetch-cores.sh
 test: cores
-	tests/run-all.sh
+	bash tests/run-all.sh
 test-latest:
-	SING_BOX_VERSION=latest XRAY_VERSION=latest tests/fetch-cores.sh
-	tests/run-all.sh
+	SING_BOX_VERSION=latest XRAY_VERSION=latest bash tests/fetch-cores.sh
+	bash tests/run-all.sh

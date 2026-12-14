@@ -3,6 +3,36 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 `SBX_VER` in `sbx.sh` must match the latest entry; CI checks this.
 
+## [1.1.0] - 2026-12-13
+Stability release: the script is meant to be the tool that still works when other sing-box scripts do not.
+
+### Added
+- `install --core-file FILE` / `SBX_CORE_FILE`: offline install from a sing-box tar.gz or bare binary; `SBX_CORE_URL` now accepts `@VER@` / `@ARCH@` placeholders; `SBX_RELEASE_BASE` (mirror for `self-update`)
+- Known-good fallback: `KNOWN_GOOD_CORE` is used when the latest sing-box version cannot be determined, cannot be installed, or when the default node cannot be created with it (a test keeps it equal to `compat/known-good.json`)
+- Core validation before replacement (`core_smoke`: the binary must run here and accept a minimal config); the previous config is kept as `config.json.prev`
+- Backup of `/etc/sing-box`, the unit file and the binary to `*.bak-<timestamp>` when taking over a setup sbx does not manage
+- A restart only counts as successful once every node port is really listening (`port_listening`); `doctor` uses the same check, probes the REALITY target from the server, and needs root
+- iptables / ip6tables ACCEPT rule when INPUT rules would REJECT/DROP the new port (ufw / firewalld handling unchanged)
+- REALITY target auto-selection: first candidate that speaks TLS 1.3 + h2 from this server (`SBX_REALITY_SNI` still fixes it)
+- `tests/test_stability.sh` (58 offline checks)
+
+### Changed
+- The piped install (`bash <(curl ...)`) fetches the `sbx` command from the release matching the running version (SHA256SUMS checked), then the latest release, and only then `main`; the README install command points at the latest release instead of `main`
+- `self-update` also requires that the downloaded script identifies itself as sbx (`version`) before it replaces the installed one
+- `SBX_YES=1` now answers yes to every confirmation (`uninstall`, DNS mismatch prompts), not only to `del`
+- Node names must start with a letter or digit; `change <n> sni` validates the host name
+- Self-signed certificates are generated through a config file, so OpenSSL older than 1.1.1 (no `-addext`) works
+- `apt-get update` failure only warns, waits for the dpkg lock, and package-manager errors are shown instead of hidden; `gzip` is installed when missing; systemd must actually be running
+
+### Fixed
+- A failed public-IP detection produced a link with an empty host (`vless://uuid@:443`); it now fails with a clear message, and the last known address (`/etc/sing-box/server_ip`) is used when available. The IP is resolved once per run instead of once per node
+- Re-adding a domain node after uninstall/reinstall failed because `acme.sh --issue` exits with 2 when the certificate is still valid
+- Menu actions ran with `set -e` silently disabled (`cmd || true`); they now run through `isolated`, where errexit is active
+- `port_free` / `doctor` ran `ss | awk | grep -q` under `pipefail`, which can misreport through SIGPIPE; output is captured first
+- A downloaded sing-box that does not run on the host used to replace the working binary
+- Node files and `change` are written atomically; `uninstall` refuses to `rm -rf` anything that is not a dedicated sbx directory
+- `restart` reported failure only through the generic error trap; it now explains and points at `config.json.prev`
+
 ## [1.0.1] - 2026-10-28
 ### Added
 - One-line install: `bash <(wget -qO- -o- https://github.com/coolgeek-ai/sbx/raw/main/sbx.sh) install`; the `sbx` command is installed even when the script is read from a pipe

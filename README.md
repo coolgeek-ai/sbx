@@ -24,16 +24,16 @@ One-click sing-box **server** deployment and management script for the **latest 
 Requirements: Linux with systemd, root access, and access to GitHub.
 
 ```bash
-bash <(wget -qO- -o- https://github.com/coolgeek-ai/sbx/raw/main/sbx.sh) install
+bash <(wget -qO- https://github.com/coolgeek-ai/sbx/releases/latest/download/sbx.sh) install
 ```
 
 This installs sing-box, creates a REALITY node, prints its link and QR code, and installs the `sbx` command. If `wget` is not available, use curl instead:
 
 ```bash
-bash <(curl -fsSL https://github.com/coolgeek-ai/sbx/raw/main/sbx.sh) install
+bash <(curl -fsSL https://github.com/coolgeek-ai/sbx/releases/latest/download/sbx.sh) install
 ```
 
-Prefer to inspect or verify the script first? Download a release and check its checksum:
+The install command points at the **latest release**, not at the `main` branch, so a half-finished commit can never break it. Prefer to inspect or verify the script first? Download it and check its checksum:
 
 ```bash
 base=https://github.com/coolgeek-ai/sbx/releases/latest/download
@@ -41,6 +41,25 @@ curl -fsSLO "$base/sbx.sh" -O "$base/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing
 bash sbx.sh install
 ```
+
+### When something upstream is broken (emergency use)
+
+sbx is meant to keep working when other scripts stop working, so the install path is defensive:
+
+- **No GitHub access from the server?** Download `sing-box-<version>-linux-<arch>.tar.gz` on another machine, upload it and run `bash sbx.sh install --core-file /path/to/it.tar.gz` (a bare `sing-box` binary works too). `SBX_CORE_URL` can point at a mirror (it may contain `@VER@` and `@ARCH@`).
+- **The latest sing-box is broken or unknown?** Every downloaded core is checked to run on this host and to accept a minimal configuration before it replaces anything. If the latest core cannot be installed, or the default node cannot be created with it, `install` falls back to the version CI verified (shown by `sbx doctor`).
+- **An old setup is already on the server?** Its `/etc/sing-box`, unit file and binary are copied to `*.bak-<timestamp>` before anything is replaced.
+- **A cloud image that REJECTs everything by default?** If plain iptables INPUT rules would block the new port, sbx adds an ACCEPT rule (runtime only; persist it with your distro's tool).
+- **Restart means serving:** a restart only counts as successful once every node port is really listening; otherwise the change is rolled back.
+
+| Environment variable | Effect |
+|---|---|
+| `SBX_IP=<ip>` | Use this address in links instead of detecting it (sbx otherwise falls back to the last known address) |
+| `SBX_YES=1` | Answer yes to every confirmation (unattended use) |
+| `SBX_FORCE=1` | Skip the guard against another script's installation (a backup is still made) |
+| `SBX_CORE_URL`, `SBX_CORE_FILE` | Where sing-box comes from (`--core-file` is the same as `SBX_CORE_FILE`) |
+| `SBX_RELEASE_BASE` | Mirror of `.../releases/latest/download` used by `sbx self-update` |
+| `SBX_REALITY_SNI=<host>` | Fix the REALITY target instead of choosing the first one that works from this server |
 
 Afterwards run `sbx` to open the menu, or use the commands directly:
 
@@ -52,9 +71,9 @@ sbx list                                 # list nodes
 sbx info [name]                          # link + QR code (when qrencode is installed)
 sbx change <name> port 8443              # change the port (or the SNI of a reality node)
 sbx del <name>
-sbx doctor                               # self-check: syntax / service / ports / certificate expiry / clock sync
-sbx update [core-version]                # upgrade sing-box; rolls back automatically if the new version fails to start
-sbx self-update                          # upgrade the script itself (verifies SHA256SUMS)
+sbx doctor                               # self-check: syntax / service / listening ports / REALITY target reachable from here / certificate expiry / clock sync
+sbx update [core-version]                # upgrade sing-box; the new binary is checked first and rolled back if the service does not come up
+sbx self-update                          # upgrade the script itself (checks SHA256SUMS and that the new script runs)
 sbx bbr | log [-f] | status | restart | uninstall
 ```
 
@@ -73,7 +92,8 @@ Most other sing-box one-click scripts also use `/etc/sing-box` and `sing-box.ser
 - **Every link parameter is explicit** (`encryption/flow/security/sni/fp/pbk/sid/type`), so nothing depends on client defaults.
 - **No `insecure=1`:** self-signed certificates are pinned with `pinSHA256`. For the sing-box core v2rayN adds insecure by itself; for the Xray core it passes only the fingerprint.
 - **No GitHub API dependency** (60 requests/hour unauthenticated, which easily returns 403/429): versions are read from the `releases/latest` redirect.
-- **Safe configuration changes:** node JSON → generate `config.json` → `sing-box check` → atomic replace → restart; any failing step rolls back.
+- **Safe configuration changes:** node JSON → generate `config.json` → `sing-box check` → atomic replace → restart → wait until the node ports listen; any failing step rolls back.
+- **Nothing is replaced before it is validated:** sing-box binary, configuration and script updates are all checked first, and the old version stays in place if the check fails.
 - Only fields still supported by sing-box 1.14 are used (no legacy DNS, special outbounds, or inline ACME).
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -83,6 +103,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 CI runs on every commit and daily (against the **latest** cores):
 
 - Config generation + `sing-box check` + link parameter / policy assertions
+- **Emergency-use behavior** (`tests/test_stability.sh`, fully offline): core install / fallback / offline install, backup before taking over, self-update verification, restart-only-when-listening, firewall handling, public-IP failure handling, ACME skip handling
 - **End-to-end:** Xray-core client → sing-box server, covering REALITY (chrome/firefox fingerprints), Hysteria2 (pin only), and SS-2022
 - **Regression sentinels:** confirm that Xray still rejects plaintext VLESS on public addresses. If it ever stops doing so, the tests fail and the conclusions get updated
 

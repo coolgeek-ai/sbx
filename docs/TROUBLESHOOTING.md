@@ -44,6 +44,11 @@ Work through these in order:
 |---|---|
 | An existing installation from another script is detected under `/etc/sing-box` | Uninstall it with its own uninstaller first, then install sbx; if you are sure it is harmless, set `SBX_FORCE=1` |
 | Certificate request fails | The domain must resolve to this server (turn the Cloudflare orange cloud off); port 80 must be free; check the log path printed by the script (`/tmp/sbx-acme.*.log`) |
-| The public IP cannot be determined | `SBX_IP=x.x.x.x bash sbx.sh ...` |
-| Downloading sing-box fails | The server cannot reach GitHub; override the download location with `SBX_CORE_URL=<direct mirror link>` |
+| The public IP cannot be determined | `SBX_IP=x.x.x.x sbx info`. sbx falls back to the last known address (`/etc/sing-box/server_ip`) and never prints a link with an empty host |
+| Downloading sing-box fails | The server cannot reach GitHub. Download `sing-box-<version>-linux-<arch>.tar.gz` on another machine, upload it and run `bash sbx.sh install --core-file /path/to/it.tar.gz`; or point `SBX_CORE_URL` at a mirror (it may contain `@VER@` and `@ARCH@`) |
+| The latest sing-box does not work with sbx | `install` and `update` already fall back to / roll back to a working core. To pin one by hand: `sbx update <version>` (the version CI verified is shown by `sbx doctor`) |
 | The service does not start after `sbx update` | The script rolls back to the previous version automatically; afterwards you can run `sbx update <specific version>` |
+| Another sing-box setup existed before sbx was installed | It was copied to `/etc/sing-box.bak-<timestamp>` (plus `sing-box.service.bak-*` and `sing-box.bak-*`) before anything was replaced; copy files back from there if you need them |
+| `sbx doctor` says a port is listening but the client cannot connect | The cloud provider's security group / firewall is the usual cause (UDP for Hysteria2). On images with plain iptables REJECT rules sbx adds a runtime ACCEPT rule; make it permanent with `netfilter-persistent save` (Debian/Ubuntu) or your distro's equivalent |
+| `sbx self-update` reports a download failure | No release has been published yet, or the server cannot reach GitHub. Use `SBX_RELEASE_BASE=<mirror of .../releases/latest/download>` |
+| `uninstall` says it refuses to remove a path | `SBX_ETC` points at something that is not a dedicated sbx directory; unset it |
